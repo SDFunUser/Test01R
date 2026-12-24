@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customizable Cursor Trail</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background-color: #121212;
+      color: #ffffff;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Full-screen overlay canvas for the cursor trail */
+    #cursor-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none; /* Lets users click through the trail */
+      z-index: 9999;
+    }
+
+    /* Floating settings box in the bottom-right corner */
+    .trail-controls {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: rgba(30, 30, 30, 0.85);
+      backdrop-filter: blur(8px);
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 10000;
+      font-size: 14px;
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    select, input[type="range"], input[type="color"] {
+      cursor: pointer;
+    }
+
+    .demo-content {
+      padding: 40px;
+      max-width: 600px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Your normal website content goes here -->
+  <div class="demo-content">
+    <h1>Move your cursor around!</h1>
+    <p>Use the control panel in the bottom-right corner to customize the trail style, color, size, and length.</p>
+  </div>
+
+  <!-- Canvas where the trail is drawn -->
+  <canvas id="cursor-canvas"></canvas>
+
+  <!-- User Customization Controls -->
+  <div class="trail-controls">
+    <div class="control-row">
+      <label for="trail-mode">Mode:</label>
+      <select id="trail-mode">
+        <option value="rainbow" selected>Rainbow</option>
+        <option value="solid">Custom Color</option>
+        <option value="fire">Fire</option>
+        <option value="off">Off</option>
+      </select>
+    </div>
+
+    <div class="control-row" id="color-picker-row" style="display: none;">
+      <label for="trail-color">Color:</label>
+      <input type="color" id="trail-color" value="#00ffcc">
+    </div>
+
+    <div class="control-row">
+      <label for="trail-size">Size:</label>
+      <input type="range" id="trail-size" min="3" max="25" value="10">
+    </div>
+
+    <div class="control-row">
+      <label for="trail-length">Length:</label>
+      <input type="range" id="trail-length" min="1" max="10" value="5">
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('cursor-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const config = {
+      mode: 'rainbow',   // 'rainbow', 'solid', 'fire', or 'off'
+      color: '#00ffcc',  // Used when mode is 'solid'
+      size: 10,          // Starting radius of particles
+      decay: 0.05        // Lower = longer trail, Higher = shorter trail
+    };
+
+    let particles = [];
+    let hue = 0;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    class Particle {
+      constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.size = config.size;
+        this.life = 1.0;
+
+        if (config.mode === 'rainbow') {
+          this.color = `hsl(${hue}, 100%, 55%)`;
+        } else if (config.mode === 'fire') {
+          const fireHue = Math.random() * 40;
+          this.color = `hsl(${fireHue}, 100%, 50%)`;
+        } else {
+          this.color = config.color;
+        }
+      }
+
+      update() {
+        this.life -= config.decay;
+        if (config.mode === 'fire') {
+          this.y -= 1.2;
+        }
+      }
+
+      draw() {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, Math.max(0.1, this.size * this.life), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function addParticles(x, y) {
+      if (config.mode === 'off') return;
+      hue = (hue + 4) % 360;
+      particles.push(new Particle(x, y));
+    }
+
+    window.addEventListener('mousemove', (e) => addParticles(e.clientX, e.clientY));
+    window.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 0) {
+        addParticles(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    });
+
+    function animate() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < particles.length; i++) {
+        particles[i].update();
+        particles[i].draw();
+
+        if (particles[i].life <= 0) {
+          particles.splice(i, 1);
+          i--;
+        }
+      }
+      requestAnimationFrame(animate);
+    }
+    animate();
+
+    const modeSelect = document.getElementById('trail-mode');
+    const colorRow = document.getElementById('color-picker-row');
+    const colorInput = document.getElementById('trail-color');
+    const sizeInput = document.getElementById('trail-size');
+    const lengthInput = document.getElementById('trail-length');
+
+    modeSelect.addEventListener('change', (e) => {
+      config.mode = e.target.value;
+      colorRow.style.display = config.mode === 'solid' ? 'flex' : 'none';
+    });
+
+    colorInput.addEventListener('input', (e) => {
+      config.color = e.target.value;
+    });
+
+    sizeInput.addEventListener('input', (e) => {
+      config.size = Number(e.target.value);
+    });
+
+    lengthInput.addEventListener('input', (e) => {
+      config.decay = (11 - Number(e.target.value)) * 0.01;
+    });
+  </script>
+</body>
+</html>
